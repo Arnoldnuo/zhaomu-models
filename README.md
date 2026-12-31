@@ -1,6 +1,6 @@
 # 朝暮 DawnDusk 离线模型镜像（Qwen3-ASR）
 
-健康朝暮 App 的端侧语音识别模型镜像，作为 HuggingFace / hf-mirror / CNB Release 之外的 GitHub Releases 下载源。
+朝暮 DawnDusk 的端侧语音识别模型镜像，作为 HuggingFace / hf-mirror / CNB Release 之外的 GitHub Releases 下载源。
 
 - 模型：`sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25`
 - 上游：<https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25>
