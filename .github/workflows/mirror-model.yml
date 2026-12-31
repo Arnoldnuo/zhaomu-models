@@ -1,0 +1,61 @@
+name: Mirror ASR model to GitHub Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download, verify and publish model files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="models-v1"
+          REF="sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25"
+          HF="https://huggingface.co/csukuangfj2/${REF}/resolve/main"
+          MIRROR="https://hf-mirror.com/csukuangfj2/${REF}/resolve/main"
+          CNB="https://cnb.cool/fayanji-app/app/-/releases/download/zhaomu-asr-model-2026-03-25"
+
+          fetch() {
+            local out="$1"; shift
+            for u in "$@"; do
+              echo "Downloading $out from $u"
+              if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$out" "$u"; then
+                return 0
+              fi
+              rm -f "$out"
+            done
+            echo "all sources failed for $out" >&2
+            return 1
+          }
+
+          pids=()
+          fetch tokenizer_config.json "$HF/tokenizer/tokenizer_config.json" "$MIRROR/tokenizer/tokenizer_config.json" "$CNB/tokenizer_config.json" & pids+=($!)
+          fetch vocab.json "$HF/tokenizer/vocab.json" "$MIRROR/tokenizer/vocab.json" "$CNB/vocab.json" & pids+=($!)
+          fetch merges.txt "$HF/tokenizer/merges.txt" "$MIRROR/tokenizer/merges.txt" "$CNB/merges.txt" & pids+=($!)
+          fetch conv_frontend.onnx "$HF/conv_frontend.onnx" "$MIRROR/conv_frontend.onnx" "$CNB/conv_frontend.onnx" & pids+=($!)
+          fetch encoder.int8.onnx "$HF/encoder.int8.onnx" "$MIRROR/encoder.int8.onnx" "$CNB/encoder.int8.onnx" & pids+=($!)
+          fetch decoder.int8.onnx "$HF/decoder.int8.onnx" "$MIRROR/decoder.int8.onnx" "$CNB/decoder.int8.onnx" & pids+=($!)
+          for p in "${pids[@]}"; do wait "$p"; done
+
+          cat <<'SHA' | sha256sum -c -
+          d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e  conv_frontend.onnx
+          60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9  encoder.int8.onnx
+          4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771  decoder.int8.onnx
+          4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c  tokenizer_config.json
+          ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910  vocab.json
+          8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5  merges.txt
+          SHA
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "DawnDusk 朝暮 Qwen3-ASR 模型镜像 v1" --notes "Qwen3-ASR-0.6B int8（sherpa-onnx 导出）6 个识别必需文件，约 941 MB；sha256 与 App 内清单逐项一致。"
+          fi
+          gh release upload "$TAG" conv_frontend.onnx encoder.int8.onnx decoder.int8.onnx tokenizer_config.json vocab.json merges.txt --clobber
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'
